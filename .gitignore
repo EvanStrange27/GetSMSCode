@@ -1,0 +1,17 @@
+bin/
+obj/
+logs/
+*.log
+testSMS.md
+*.user
+*.suo
+artifacts/
+*.pfx
+*.p12
+*.key
+*.pem
+*.cer
+*.msix
+*.pdb
+.env
+.env.*
