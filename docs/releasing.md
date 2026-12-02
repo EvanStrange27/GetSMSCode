@@ -31,4 +31,6 @@ Public releases use the `GetSMSCode.Desktop` package identity with publisher `CN
    gh release edit $tag --draft=false --latest
    ```
 
+The [installer verification workflow](../.github/workflows/verify-install.yml) downloads the stable feed onto a fresh Windows runner, installs the package, checks the update address recorded by Windows and runs the installed executable's offline self-test. It also supports a manual run from the Actions tab. When rotating certificates, update the fingerprint in the workflow and in both READMEs.
+
 The signing key stays in the certificate store. The four public assets are the signed MSIX, the App Installer descriptor, the public certificate and `SHA256SUMS.txt`.

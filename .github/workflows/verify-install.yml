@@ -1,0 +1,42 @@
+name: Verify public Windows installer
+
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions: {}
+
+jobs:
+  install:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - name: Install from the public feed and verify the registered update URL
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $base = "https://github.com/$env:GITHUB_REPOSITORY/releases/latest/download"
+          $feedUrl = "$base/GetSMSCode.appinstaller"
+          $certificate = Join-Path $env:RUNNER_TEMP 'GetSMSCode.cer'
+          $descriptor = Join-Path $env:RUNNER_TEMP 'GetSMSCode.appinstaller'
+          Invoke-WebRequest -UseBasicParsing "$base/GetSMSCode.cer" -OutFile $certificate
+          Invoke-WebRequest -UseBasicParsing $feedUrl -OutFile $descriptor
+          $expected = '725F5EE4690148E68BB78FC9348E6B6978351B1F7C87506A215D7DE6331DF2A5'
+          if ((Get-FileHash $certificate -Algorithm SHA256).Hash -ne $expected) { throw 'Signing certificate mismatch.' }
+          Import-Certificate -FilePath $certificate -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+
+          $feed = [xml](Get-Content -Raw -LiteralPath $descriptor)
+          Add-AppxPackage -AppInstallerFile -Path $descriptor
+          $installed = Get-AppxPackage -Name GetSMSCode.Desktop
+          if (-not $installed -or $installed.Status -ne 'Ok' -or $installed.Version -ne $feed.AppInstaller.Version) {
+              throw 'The installed package differs from the published feed.'
+          }
+          $manager = [Windows.Management.Deployment.PackageManager, Windows.Management.Deployment, ContentType=WindowsRuntime]::new()
+          $package = $manager.FindPackageForUser('', $installed.PackageFullName)
+          $updateUrl = $package.GetAppInstallerInfo().Uri.AbsoluteUri
+          Write-Host "Installed $($installed.PackageFullName). Windows update source: $updateUrl"
+          if ($updateUrl -ne $feedUrl) { throw 'Windows registered a different update URL.' }
+          $exe = Join-Path $installed.InstallLocation 'GetSMSCode.exe'
+          $test = Start-Process $exe -ArgumentList '--self-test' -WindowStyle Hidden -Wait -PassThru
+          if ($test.ExitCode -ne 0) { throw "Installed executable self-test failed ($($test.ExitCode))." }
